@@ -30,12 +30,17 @@ export const Navbar: React.FC<NavbarProps> = ({
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
         {/* Zone 1: Brand wordmark */}
-        <button
-          onClick={() => setActiveTab('browse')}
-          className="text-xl sm:text-2xl font-extrabold tracking-tight text-white flex items-center gap-2 whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
-        >
-          <span className="text-rose-500 font-black">CINE</span>VERSE
-        </button>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            onClick={() => setActiveTab('browse')}
+            className="text-xl sm:text-2xl font-extrabold tracking-tight text-white flex items-center gap-2 whitespace-nowrap hover:opacity-90 transition-opacity"
+          >
+            <span className="text-rose-500 font-black">CINE</span>VERSE
+          </button>
+          <span className="hidden sm:inline-flex rounded-full border border-fuchsia-400/40 bg-fuchsia-500/10 px-2.5 py-1 text-[8px] sm:text-[9px] font-bold tracking-[.12em] text-fuchsia-200 shadow-[0_0_18px_rgba(217,70,239,.12)] whitespace-nowrap">
+            DEVELOPED BY VAIBHAV &amp; TEAM
+          </span>
+        </div>
 
         {/* Zone 2: 4-5 Clean single-line text navigation links */}
         <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
