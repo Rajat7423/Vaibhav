@@ -155,23 +155,22 @@ async function startServer() {
       const q = String(req.query.q || '').slice(0, 100);
       const platform = String(req.query.platform || '');
       const params: Record<string, string> = { page, language: 'en-US', include_adult: 'false' };
-      const platformAliases: Record<string, string[]> = {
-        'Netflix': ['netflix'],
-        'Prime Video': ['prime video', 'amazon prime video'],
-        'Apple TV+': ['apple tv+', 'apple tv plus'],
-        'Max': ['max', 'hbo max'],
-      };
       let providerId = '';
-      if (platform && platformAliases[platform]) {
+      if (platform) {
         const providerData = await tmdb('watch/providers/movie', { watch_region: region.country, language: 'en-US' });
-        const aliases = platformAliases[platform].map((name) => name.toLowerCase());
+        const normalized = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
         const provider = (providerData.results || []).find((item: any) => {
-          const name = String(item.provider_name || '').toLowerCase();
-          return aliases.some((alias) => name === alias || (alias === 'prime video' && name.includes('amazon') && name.includes('prime')));
+          const name = normalized(String(item.provider_name || ''));
+          if (platform === 'Netflix') return name.includes('netflix');
+          if (platform === 'Prime Video') return name.includes('primevideo') || (name.includes('amazon') && name.includes('prime'));
+          if (platform === 'Apple TV+') return name.includes('appletvplus') || name === 'appletv';
+          if (platform === 'Max') return name === 'max' || name.includes('hbomax');
+          return false;
         });
         if (!provider) return res.json({ page: Number(page), results: [], total_pages: 0, total_results: 0 });
         providerId = String(provider.provider_id);
       }
+      res.setHeader('X-Cineverse-Provider-Filter', providerId ? `${platform}:${providerId}` : 'all');
       let data = q ? await tmdb('search/movie', { ...params, query: q }) : await tmdb('discover/movie', {
         ...params, with_origin_country: region.country, with_original_language: region.language,
         sort_by: String(req.query.sort || 'popularity.desc'), 'vote_count.gte': '1',
