@@ -28,16 +28,16 @@ export const Navbar: React.FC<NavbarProps> = ({
           : 'bg-gradient-to-b from-[#08090D]/90 via-[#08090D]/50 to-transparent py-5'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
+      <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 flex items-center justify-between gap-1 sm:gap-8">
         {/* Zone 1: Brand wordmark */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <button
             onClick={() => setActiveTab('browse')}
-            className="text-xl sm:text-2xl font-extrabold tracking-tight text-white flex items-center gap-2 whitespace-nowrap hover:opacity-90 transition-opacity"
+            className="text-lg sm:text-2xl font-extrabold tracking-tight text-white flex items-center gap-1 sm:gap-2 whitespace-nowrap hover:opacity-90 transition-opacity"
           >
             <span className="text-rose-500 font-black">CINE</span>VERSE
           </button>
-          <span className="hidden sm:inline-flex rounded-full border border-fuchsia-400/40 bg-fuchsia-500/10 px-2.5 py-1 text-[8px] sm:text-[9px] font-bold tracking-[.12em] text-fuchsia-200 shadow-[0_0_18px_rgba(217,70,239,.12)] whitespace-nowrap">
+          <span className="inline-flex rounded-full border border-fuchsia-400/40 bg-fuchsia-500/10 px-1.5 sm:px-2.5 py-1 text-[6px] sm:text-[9px] font-bold tracking-[.02em] sm:tracking-[.12em] text-fuchsia-200 shadow-[0_0_18px_rgba(217,70,239,.12)] whitespace-nowrap">
             DEVELOPED BY VAIBHAV &amp; TEAM
           </span>
         </div>
@@ -93,8 +93,8 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         {/* Zone 3: 1 Primary Action (with search input accessory) */}
-        <div className="flex items-center gap-3 shrink-0">
-          <button type="button" aria-label="Search movies" onClick={() => { const query = window.prompt('Search movies'); if (query !== null) setSearchQuery(query); }} className="lg:hidden rounded-full border border-zinc-700 p-2 text-zinc-300 hover:border-rose-400">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <button type="button" aria-label="Search movies" onClick={() => { const query = window.prompt('Search movies'); if (query !== null) setSearchQuery(query); }} className="lg:hidden rounded-full border border-zinc-700 p-1.5 sm:p-2 text-zinc-300 hover:border-rose-400">
             <Search className="h-4 w-4" />
           </button>
           <div className="relative hidden lg:block w-48 xl:w-56">
@@ -110,10 +110,11 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={onOpenAiRecommender}
-            className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 rounded-lg shadow-lg shadow-rose-950/40 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-2 sm:px-4 py-2 text-[10px] sm:text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 rounded-lg shadow-lg shadow-rose-950/40 transition-colors flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>AI Cinephile Match</span>
+            <span className="sm:hidden">AI Match</span>
+            <span className="hidden sm:inline">AI Cinephile Match</span>
           </button>
         </div>
       </div>
