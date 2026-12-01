@@ -153,12 +153,39 @@ async function startServer() {
       const region = regions[String(req.query.region)] || regions.hollywood;
       const page = String(Math.max(1, Math.min(500, Number(req.query.page) || 1)));
       const q = String(req.query.q || '').slice(0, 100);
+      const platform = String(req.query.platform || '');
       const params: Record<string, string> = { page, language: 'en-US', include_adult: 'false' };
-      const data = q ? await tmdb('search/movie', { ...params, query: q }) : await tmdb('discover/movie', {
+      const platformAliases: Record<string, string[]> = {
+        'Netflix': ['netflix'],
+        'Prime Video': ['prime video', 'amazon prime video'],
+        'Apple TV+': ['apple tv+', 'apple tv plus'],
+        'Max': ['max', 'hbo max'],
+      };
+      let providerId = '';
+      if (platform && platformAliases[platform]) {
+        const providerData = await tmdb('watch/providers/movie', { watch_region: region.country, language: 'en-US' });
+        const aliases = platformAliases[platform].map((name) => name.toLowerCase());
+        const provider = (providerData.results || []).find((item: any) => {
+          const name = String(item.provider_name || '').toLowerCase();
+          return aliases.some((alias) => name === alias || (alias === 'prime video' && name.includes('amazon') && name.includes('prime')));
+        });
+        if (!provider) return res.json({ page: Number(page), results: [], total_pages: 0, total_results: 0 });
+        providerId = String(provider.provider_id);
+      }
+      let data = q ? await tmdb('search/movie', { ...params, query: q }) : await tmdb('discover/movie', {
         ...params, with_origin_country: region.country, with_original_language: region.language,
         sort_by: String(req.query.sort || 'popularity.desc'), 'vote_count.gte': '1',
         ...(req.query.genre ? { with_genres: String(req.query.genre) } : {}),
+        ...(providerId ? { watch_region: region.country, with_watch_providers: providerId, with_watch_monetization_types: 'flatrate' } : {}),
       });
+      if (q && providerId) {
+        const matches = await Promise.all((data.results || []).map(async (movie: any) => {
+          const providerInfo = await tmdb(`movie/${movie.id}/watch/providers`);
+          const available = providerInfo.results?.[region.country]?.flatrate || [];
+          return available.some((item: any) => String(item.provider_id) === providerId) ? movie : null;
+        }));
+        data = { ...data, results: matches.filter(Boolean) };
+      }
       data.total_pages = Math.min(500, data.total_pages || 0);
       res.json(data);
     } catch (e: any) { res.status(503).json({ error: e.message || 'Catalog unavailable.' }); }

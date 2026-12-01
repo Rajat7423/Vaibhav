@@ -23,6 +23,10 @@ pnpm dev
 
 Open <http://localhost:3000>. The app can start without TMDB credentials, but the live catalog, posters, cast, trailers and TMDB recommendations require a token. Gemini is optional; its existing AI endpoint uses `GEMINI_API_KEY` when present.
 
+## Trailer previews
+
+Movie details use TMDB's video metadata to find an official YouTube trailer (or a teaser when no trailer is listed). The detail player embeds a 15-second preview using YouTube's free player, so no separate video hosting or YouTube API key is needed. Availability depends on TMDB listing a playable YouTube video; some titles will show “Trailer unavailable.” YouTube may display ads and its player terms apply.
+
 ## Catalog size and regions
 
 Catalogs are requested page by page from TMDB. Each page has up to 20 results and page navigation supports TMDB's maximum of 500 pages, so each industry collection can expose up to 10,000 entries when TMDB has that many matching results. TMDB's reported catalog counts change over time; the app shows the current count and does not manufacture records to meet a fixed count. Hollywood is US-origin English-language cinema, Bollywood is Indian Hindi-language cinema, and Tollywood is Indian Telugu-language cinema.

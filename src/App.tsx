@@ -13,17 +13,24 @@ import { FilterBar } from './components/FilterBar';
 import { Search, Film, Sparkles, Tv } from 'lucide-react';
 
 const TMDB_IMAGE = 'https://image.tmdb.org/t/p/';
-const movieFromTmdb = (m: any, genres: Record<number, string> = {}): Movie => ({
+const trailerFromTmdb = (videos: any): string => {
+  const results = videos?.results || [];
+  const trailer = results.find((v: any) => v.site === 'YouTube' && v.type === 'Trailer' && v.official)
+    || results.find((v: any) => v.site === 'YouTube' && v.type === 'Trailer')
+    || results.find((v: any) => v.site === 'YouTube' && v.type === 'Teaser');
+  return trailer?.key || '';
+};
+const movieFromTmdb = (m: any, genres: Record<number, string> = {}, platformName?: StreamingPlatformName): Movie => ({
   id: String(m.id), title: m.title || m.name || 'Untitled', year: Number((m.release_date || '').slice(0, 4)) || 0,
   rating: 'PG-13', duration: m.runtime ? `${Math.floor(m.runtime / 60)}h ${m.runtime % 60}m` : 'Feature film',
   matchScore: Math.round((m.vote_average || 0) * 10), imdbRating: Number(m.vote_average || 0), rottenTomatoes: 0,
   genres: (m.genres || m.genre_ids || []).map((g: any) => typeof g === 'number' ? genres[g] || 'Film' : g.name),
-  platforms: [], logline: m.overview || 'Open to explore this film.', synopsis: m.overview || 'No synopsis is available yet.',
+  platforms: platformName ? [{ name: platformName, quality: 'HD' }] : [], logline: m.overview || 'Open to explore this film.', synopsis: m.overview || 'No synopsis is available yet.',
   director: (m.credits?.crew || []).find((p: any) => p.job === 'Director')?.name || '—',
   cast: (m.credits?.cast || []).slice(0, 8).map((p: any) => ({ name: p.name, role: p.character || '' })),
   moodTags: [], pacing: 'Balanced', tone: 'Thought-Provoking', complexity: 'Layered',
   backdropUrl: m.backdrop_path ? `${TMDB_IMAGE}w1280${m.backdrop_path}` : '',
-  posterUrl: m.poster_path ? `${TMDB_IMAGE}w500${m.poster_path}` : '', trailerYoutubeId: '',
+  posterUrl: m.poster_path ? `${TMDB_IMAGE}w500${m.poster_path}` : '', trailerYoutubeId: trailerFromTmdb(m.videos),
   awards: '', whyRecommended: 'A CINEVERSE pick based on your selected industry and taste.', audioVideo: [],
 });
 
@@ -80,6 +87,7 @@ export default function App() {
   });
 
   const [selectedMovieModal, setSelectedMovieModal] = useState<Movie | null>(null);
+  const [autoPlayTrailer, setAutoPlayTrailer] = useState(false);
   const [isAiModalOpen, setIsAiModalOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [region, setRegion] = useState<'hollywood'|'bollywood'|'tollywood'>('hollywood');
@@ -90,6 +98,7 @@ export default function App() {
   const [catalogPage, setCatalogPage] = useState(0);
   const [catalogPages, setCatalogPages] = useState(0);
   const [catalogTotal, setCatalogTotal] = useState(0);
+  const [catalogLoading, setCatalogLoading] = useState(false);
   const [genreFilter, setGenreFilter] = useState<number|null>(null);
   const [mood, setMood] = useState('');
   const [tmdbConfigured, setTmdbConfigured] = useState(false);
@@ -116,13 +125,29 @@ export default function App() {
     const timer = setTimeout(() => {
       const params = new URLSearchParams({region, page:'1', sort: sortBy === 'rating' ? 'vote_average.desc' : sortBy === 'year' ? 'primary_release_date.desc' : 'popularity.desc'});
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
-      if (genreFilter) params.set('genre', String(genreFilter));
-      fetch(`/api/movies?${params}`).then(async r=>{const data=await r.json(); if(!r.ok) throw new Error(data.error); return data;})
-        .then(data=>{setLiveMovies((data.results||[]).map((m:any)=>movieFromTmdb(m,genreMap)));setCatalogPage(1);setCatalogPages(data.total_pages||0);setCatalogTotal(data.total_results||0);})
+      const selectedGenreId = Object.entries(genreMap).find(([, name]) => name === selectedGenre)?.[0];
+      if (genreFilter || selectedGenreId) params.set('genre', String(genreFilter || selectedGenreId));
+      if (selectedPlatform !== 'All') params.set('platform', selectedPlatform);
+      const fetchPage = async (page: number) => {
+        const pageParams = new URLSearchParams(params);
+        pageParams.set('page', String(page));
+        const response = await fetch(`/api/movies?${pageParams}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not load movies.');
+        return data;
+      };
+      fetchPage(1).then(async firstPage => {
+        const pageCount = Math.min(3, firstPage.total_pages || 1);
+        const extraPages = await Promise.all(Array.from({length: pageCount - 1}, (_, index) => fetchPage(index + 2)));
+        const pages = [firstPage, ...extraPages];
+        const platformName = selectedPlatform === 'All' ? undefined : selectedPlatform;
+        setLiveMovies(pages.flatMap(data=>(data.results||[]).map((m:any)=>movieFromTmdb(m,genreMap,platformName))));
+        setCatalogPage(pageCount);setCatalogPages(firstPage.total_pages||0);setCatalogTotal(firstPage.total_results||0);
+      })
         .catch(()=>{setLiveMovies([]);setCatalogPage(0);});
     }, 260);
     return () => clearTimeout(timer);
-  }, [region, searchQuery, genreFilter, sortBy, tmdbConfigured, genreMap]);
+  }, [region, searchQuery, genreFilter, selectedGenre, selectedPlatform, sortBy, tmdbConfigured, genreMap]);
 
   useEffect(() => {
     const params = new URLSearchParams({region}); if (mood) params.set('mood', mood);
@@ -153,10 +178,25 @@ export default function App() {
     const data=await response.json();if(!response.ok)throw new Error(data.error);setSavedLists(data.lists);
   };
   const loadMoreCatalog = async () => {
-    if(catalogPage>=catalogPages)return;
-    const next=catalogPage+1;const params=new URLSearchParams({region,page:String(next)});if(searchQuery.trim())params.set('q',searchQuery.trim());if(genreFilter)params.set('genre',String(genreFilter));
-    const response=await fetch(`/api/movies?${params}`);const data=await response.json();if(!response.ok)return;
-    setLiveMovies(prev=>[...prev,...data.results.map((m:any)=>movieFromTmdb(m,genreMap))]);setCatalogPage(next);
+    if(catalogPage>=catalogPages || catalogLoading)return;
+    setCatalogLoading(true);
+    try {
+      const pages = Array.from({length: Math.min(3, catalogPages - catalogPage)}, (_, index) => catalogPage + index + 1);
+      const selectedGenreId = Object.entries(genreMap).find(([, name]) => name === selectedGenre)?.[0];
+      const batches = await Promise.all(pages.map(async page => {
+        const params = new URLSearchParams({region,page:String(page),sort:sortBy === 'rating' ? 'vote_average.desc' : sortBy === 'year' ? 'primary_release_date.desc' : 'popularity.desc'});
+        if(searchQuery.trim()) params.set('q',searchQuery.trim());
+        if(genreFilter || selectedGenreId) params.set('genre',String(genreFilter || selectedGenreId));
+        if(selectedPlatform !== 'All') params.set('platform',selectedPlatform);
+        const response=await fetch(`/api/movies?${params}`);const data=await response.json();if(!response.ok)throw new Error(data.error);return data;
+      }));
+      setLiveMovies(prev=>[...prev,...batches.flatMap(data=>(data.results||[]).map((m:any)=>movieFromTmdb(m,genreMap,selectedPlatform === 'All' ? undefined : selectedPlatform)))]);
+      setCatalogPage(pages[pages.length - 1] || catalogPage);
+    } catch (error) {
+      console.warn('Could not load more movies.', error);
+    } finally {
+      setCatalogLoading(false);
+    }
   };
 
   // Sync to localStorage
@@ -241,10 +281,12 @@ export default function App() {
   };
 
   const handleOpenDetails = (movie: Movie) => {
+    setAutoPlayTrailer(false);
     setSelectedMovieModal(movie);
   };
 
   const handlePlayTrailer = (movie: Movie) => {
+    setAutoPlayTrailer(true);
     setSelectedMovieModal(movie);
   };
 
@@ -280,7 +322,7 @@ export default function App() {
 
       // Platform
       if (selectedPlatform !== 'All') {
-        if (!m.platforms.some((p) => p.name === selectedPlatform)) return false;
+        if (!tmdbConfigured && !m.platforms.some((p) => p.name === selectedPlatform)) return false;
       }
 
       return true;
@@ -482,6 +524,7 @@ export default function App() {
                     </div>
                   ))}
                 </div>
+                {tmdbConfigured && catalogPage < catalogPages && <button disabled={catalogLoading} onClick={()=>void loadMoreCatalog()} className="mx-auto block rounded-lg border border-zinc-700 px-6 py-3 text-xs text-zinc-200 hover:border-fuchsia-300 disabled:opacity-50">{catalogLoading ? 'Loading movies…' : `Load up to 60 more · page ${catalogPage + 1} / ${catalogPages}`}</button>}
               </div>
             ) : (
               /* Netflix and Prime Video Horizontal Shelves */
@@ -554,7 +597,7 @@ export default function App() {
                 <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
                   <div className="mb-5 flex items-end justify-between"><div><p className="text-[10px] tracking-[.25em] text-rose-300">{tmdbConfigured?'THE LIVE COLLECTION':'CINEVERSE PREVIEW PICKS'}</p><h2 className="mt-1 text-2xl font-bold">{tmdbConfigured?`Explore ${region[0].toUpperCase()+region.slice(1)}`:'Explore movies'}</h2></div><span className="text-xs text-zinc-500">{collectionCount.toLocaleString()} titles</span></div>
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">{collectionMovies.map(movie=><button key={movie.id} onClick={()=>handleOpenDetails(movie)} className="group text-left"><div className="aspect-[2/3] overflow-hidden rounded-lg bg-zinc-900"><img className="h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" src={movie.posterUrl || movie.backdropUrl} alt={movie.title}/></div><div className="mt-2 truncate text-sm font-semibold text-zinc-100">{movie.title}</div><div className="text-xs text-zinc-500">✦ {movie.imdbRating.toFixed(1)} · {movie.year || '—'}</div></button>)}</div>
-                  {tmdbConfigured && catalogPage < catalogPages && <button onClick={()=>void loadMoreCatalog()} className="mx-auto mt-8 block rounded-lg border border-zinc-700 px-6 py-3 text-xs text-zinc-200 hover:border-fuchsia-300">Load more movies · page {catalogPage+1} / {catalogPages}</button>}
+                  {tmdbConfigured && catalogPage < catalogPages && <button disabled={catalogLoading} onClick={()=>void loadMoreCatalog()} className="mx-auto mt-8 block rounded-lg border border-zinc-700 px-6 py-3 text-xs text-zinc-200 hover:border-fuchsia-300 disabled:opacity-50">{catalogLoading ? 'Loading movies…' : `Load up to 60 more · page ${catalogPage+1} / ${catalogPages}`}</button>}
                   {!tmdbConfigured && <p className="mt-6 text-center text-[11px] text-zinc-500">Preview data only. Add your TMDB token to load real posters and 1,000+ titles per region.</p>}
                 </section>
               </div>
@@ -597,13 +640,14 @@ export default function App() {
       {/* Film Inspection Modal */}
       <MovieModal
         movie={selectedMovieModal}
-        onClose={() => setSelectedMovieModal(null)}
+        autoPlayTrailer={autoPlayTrailer}
+        onClose={() => { setAutoPlayTrailer(false); setSelectedMovieModal(null); }}
         isInWatchlist={selectedMovieModal ? watchlist.includes(selectedMovieModal.id) : false}
         onToggleWatchlist={toggleWatchlist}
         isLiked={selectedMovieModal ? likedMovies[selectedMovieModal.id] === 'like' : false}
         onToggleLike={toggleLike}
         allMovies={allAvailableMovies}
-        onSelectMovie={(m) => setSelectedMovieModal(m)}
+        onSelectMovie={(m) => { setAutoPlayTrailer(false); setSelectedMovieModal(m); }}
       />
 
       {/* AI Cinephile Matchmaker Modal */}

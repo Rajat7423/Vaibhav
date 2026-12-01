@@ -4,6 +4,7 @@ import { Movie } from '../types/movie';
 
 interface MovieModalProps {
   movie: Movie | null;
+  autoPlayTrailer?: boolean;
   onClose: () => void;
   isInWatchlist: boolean;
   onToggleWatchlist: (movieId: string) => void;
@@ -15,6 +16,7 @@ interface MovieModalProps {
 
 export const MovieModal: React.FC<MovieModalProps> = ({
   movie,
+  autoPlayTrailer = false,
   onClose,
   isInWatchlist,
   onToggleWatchlist,
@@ -25,21 +27,34 @@ export const MovieModal: React.FC<MovieModalProps> = ({
 }) => {
   const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [trailerEmbedFailed, setTrailerEmbedFailed] = useState(false);
 
   useEffect(() => {
     setIsPlayingTrailer(false);
+    setIsMuted(false);
+    setTrailerEmbedFailed(false);
+  }, [movie?.id]);
+
+  useEffect(() => {
+    if (autoPlayTrailer && (movie?.trailerYoutubeId || movie?.trailerVideoUrl)) {
+      setIsPlayingTrailer(true);
+    }
+  }, [autoPlayTrailer, movie?.trailerYoutubeId, movie?.trailerVideoUrl]);
+
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [movie, onClose]);
+  }, [onClose]);
 
   if (!movie) return null;
 
   const similarMovies = allMovies
     .filter((m) => m.id !== movie.id && m.genres.some((g) => movie.genres.includes(g)))
     .slice(0, 3);
+  const trailerSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${movie.title} ${movie.year || ''} official trailer`)}`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto bg-black/85 backdrop-blur-md">
@@ -60,12 +75,33 @@ export const MovieModal: React.FC<MovieModalProps> = ({
         <div className="overflow-y-auto overflow-x-hidden">
           {/* Header Video / Backdrop area */}
           <div className="relative aspect-video w-full bg-black overflow-hidden max-h-[460px]">
-            {isPlayingTrailer && movie.trailerVideoUrl ? (
+            {isPlayingTrailer && movie.trailerYoutubeId && !trailerEmbedFailed ? (
+              <iframe
+                key={movie.trailerYoutubeId}
+                src={`https://www.youtube.com/embed/${encodeURIComponent(movie.trailerYoutubeId)}?autoplay=1&mute=${isMuted ? 1 : 0}&controls=1&playsinline=1&start=0&end=15&rel=0`}
+                title={`${movie.title} 15-second trailer preview`}
+                allow="autoplay; encrypted-media; picture-in-picture"
+                referrerPolicy="strict-origin-when-cross-origin"
+                onError={() => setTrailerEmbedFailed(true)}
+                className="w-full h-full"
+              />
+            ) : isPlayingTrailer && movie.trailerYoutubeId && trailerEmbedFailed ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-zinc-950 p-6 text-center">
+                <p className="text-sm text-zinc-300">YouTube could not play this trailer inside Cineverse.</p>
+                <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(movie.trailerYoutubeId)}`} target="_blank" rel="noreferrer" className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500">Open trailer on YouTube</a>
+              </div>
+            ) : isPlayingTrailer && movie.trailerVideoUrl ? (
               <video
                 src={movie.trailerVideoUrl}
                 autoPlay
-                controls
+                controls={false}
                 muted={isMuted}
+                onTimeUpdate={(event) => {
+                  if (event.currentTarget.currentTime >= 15) {
+                    event.currentTarget.pause();
+                    setIsPlayingTrailer(false);
+                  }
+                }}
                 className="w-full h-full object-cover"
               />
             ) : (
@@ -80,15 +116,17 @@ export const MovieModal: React.FC<MovieModalProps> = ({
                 
                 {/* Play Trailer Floating Trigger */}
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
-                  <button
-                    onClick={() => setIsPlayingTrailer(true)}
-                    className="p-4 rounded-full bg-rose-600/90 hover:bg-rose-500 text-white shadow-2xl transition-transform hover:scale-110 flex items-center justify-center cursor-pointer"
-                    title="Play Official Trailer"
-                  >
-                    <Play className="w-7 h-7 fill-white ml-1" />
-                  </button>
+                  {movie.trailerYoutubeId || movie.trailerVideoUrl ? (
+                    <button onClick={() => { setTrailerEmbedFailed(false); setIsPlayingTrailer(true); }} className="p-4 rounded-full bg-rose-600/90 hover:bg-rose-500 text-white shadow-2xl transition-transform hover:scale-110 flex items-center justify-center cursor-pointer" title="Play Official Trailer">
+                      <Play className="w-7 h-7 fill-white ml-1" />
+                    </button>
+                  ) : (
+                    <a href={trailerSearchUrl} target="_blank" rel="noreferrer" className="p-4 rounded-full bg-rose-600/90 hover:bg-rose-500 text-white shadow-2xl transition-transform hover:scale-110 flex items-center justify-center" title="Find this movie's trailer on YouTube">
+                      <ExternalLink className="w-7 h-7" />
+                    </a>
+                  )}
                   <span className="text-xs font-semibold tracking-wider uppercase text-zinc-200 drop-shadow">
-                    Play Preview Trailer
+                    {movie.trailerYoutubeId || movie.trailerVideoUrl ? 'Play 15-second trailer preview' : 'Find trailer on YouTube'}
                   </span>
                 </div>
               </>
@@ -103,12 +141,16 @@ export const MovieModal: React.FC<MovieModalProps> = ({
               </div>
               <div className="pointer-events-auto">
                 {isPlayingTrailer && (
-                  <button
-                    onClick={() => setIsMuted(!isMuted)}
-                    className="p-2 rounded-full bg-zinc-900/80 border border-zinc-700 text-zinc-300 hover:text-white"
-                  >
-                    {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-rose-400" />}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {movie.trailerYoutubeId && <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(movie.trailerYoutubeId)}`} target="_blank" rel="noreferrer" className="rounded-full bg-zinc-900/80 border border-zinc-700 px-3 py-2 text-xs text-zinc-200 hover:text-white">Open on YouTube</a>}
+                    <button
+                      onClick={() => setIsMuted(!isMuted)}
+                      className="p-2 rounded-full bg-zinc-900/80 border border-zinc-700 text-zinc-300 hover:text-white"
+                      aria-label={isMuted ? 'Unmute trailer' : 'Mute trailer'}
+                    >
+                      {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-rose-400" />}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
